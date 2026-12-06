@@ -1,5 +1,5 @@
 /*
- * Copyright (C) Photon Vision.
+ * Copyright (C) 2026 Zachary Wilson (FRC 2468).
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by

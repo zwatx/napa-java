@@ -39,6 +39,6 @@ follow `NAPA/src/napa_vision/_native/napa_core.h`; CMake generates the JNI heade
 
 ## License
 
-The bindings' own files carry PhotonVision's GPL-3.0-or-later header; the napa_jni library includes NAPA and is
+The bindings' own files are Zachary Wilson's (FRC 2468) under GPL-3.0-or-later; the napa_jni library includes NAPA and is
 distributed under GPL-3.0-only (see [LICENSE](LICENSE) and [ExternalLicenses](ExternalLicenses)). The tag families'
 codewords come from AprilTag under its BSD license.
