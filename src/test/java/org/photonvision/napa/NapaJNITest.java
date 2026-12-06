@@ -172,6 +172,17 @@ public class NapaJNITest {
     }
 
     @Test
+    public void testBlankAndTinyImagesFindNothing() {
+        MemorySegment blank = m_arena.allocate(640L * 480);
+        blank.fill((byte) 128);
+        assertEquals(
+                0, NapaJNI.detect(m_handle, blank.address(), 640, 480, 640, 32, 3, 20, 22, 25).length);
+        // Smaller than the smallest tag NAPA searches for; the arena zeroes it
+        MemorySegment tiny = m_arena.allocate(8 * 8);
+        assertEquals(0, NapaJNI.detect(m_handle, tiny.address(), 8, 8, 8, 32, 3, 20, 22, 25).length);
+    }
+
+    @Test
     public void testInvalidInput() {
         assertNull(detect(m_handle, m_image.address(), 0));
         assertNull(detect(0, m_image.address(), kMinTagPx));
