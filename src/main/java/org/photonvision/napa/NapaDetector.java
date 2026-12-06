@@ -137,7 +137,6 @@ public class NapaDetector implements AutoCloseable {
         m_distortion = distortion.clone();
         m_lensWidth = width;
         m_lensHeight = height;
-        // Check it now so callers find out straight away
         if (NapaJNI.setLens(m_handle, NapaJNI.kLensBrownConrady, m_intrinsics, m_distortion) != 0) {
             m_intrinsics = null;
             return false;
@@ -204,9 +203,9 @@ public class NapaDetector implements AutoCloseable {
         for (int i = 0; i < values.length; i += NapaJNI.kValuesPerDetection) {
             double[] corners = new double[8];
             for (int k = 0; k < 4; k++) {
-                int napa = i + 3 + 2 * kUpstreamOrder[k];
-                corners[2 * k] = values[napa] + 0.5;
-                corners[2 * k + 1] = values[napa + 1] + 0.5;
+                int offset = i + 3 + 2 * kUpstreamOrder[k];
+                corners[2 * k] = values[offset] + 0.5;
+                corners[2 * k + 1] = values[offset + 1] + 0.5;
             }
             double[] homography = homography(corners);
             if (homography == null) {
