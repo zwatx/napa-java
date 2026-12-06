@@ -18,20 +18,24 @@
 package org.photonvision.napa;
 
 /**
- * Bindings for NAPA's AprilTag detector (https://github.com/zwatx/NAPA). Load the napa_jni library
- * before calling them. A handle is not thread-safe; use one per camera.
+ * Raw JNI bindings for NAPA's AprilTag detector (https://github.com/zwatx/NAPA). Load the {@code
+ * napa_jni} native library before calling these methods. A handle is not thread-safe; use one per
+ * camera.
  */
 public final class NapaJNI {
-    /** Values per tag in {@link #detect}'s result: ID, hamming, decision margin, 8 corner values. */
+    /**
+     * Number of array elements per tag returned by {@link #detect} (ID, hamming, decision margin, and
+     * 8 corner coordinates).
+     */
     public static final int kValuesPerDetection = 11;
 
-    /** {@link #setLens}'s model for no lens: tag sides are fitted in pixels. */
+    /** No-lens model for {@link #setLens}; tag edges are fitted directly in image pixels. */
     public static final int kLensNone = 0;
 
-    /** {@link #setLens}'s model for OpenCV's lens model (Brown-Conrady). */
+    /** OpenCV Brown-Conrady lens model for {@link #setLens}. */
     public static final int kLensBrownConrady = 1;
 
-    /** {@link #setLens}'s model for OpenCV's fisheye lens model (cv::fisheye). */
+    /** OpenCV fisheye ({@code cv::fisheye}) lens model for {@link #setLens}. */
     public static final int kLensFisheye = 2;
 
     private NapaJNI() {}
@@ -45,10 +49,10 @@ public final class NapaJNI {
     public static native long create(String family);
 
     /**
-     * The number of payload bits NAPA corrects by default for a family: as unlikely to accept a
-     * chance match as tag36h11 with 3.
+     * Returns the default number of payload bit errors NAPA corrects for a family, chosen so a chance
+     * match is no more likely than tag36h11 with 3 corrected bits.
      *
-     * @param family the family's name, such as "tag36h11"
+     * @param family tag family name, such as "tag36h11"
      * @return the bit count, or -1 if the family is unknown
      */
     public static native int recommendedHamming(String family);
@@ -61,52 +65,55 @@ public final class NapaJNI {
     public static native void destroy(long handle);
 
     /**
-     * Sets how many threads one {@link #detect} call may use: the calling thread plus {@code threads
-     * - 1} workers the detector owns. Results are the same at every count; only latency changes.
+     * Sets how many threads one {@link #detect} call may use, counting the calling thread plus {@code
+     * threads - 1} worker threads owned by the detector. Results are identical at every count; only
+     * latency changes.
      *
      * @param handle a handle from {@link #create}
-     * @param threads 1 to 16
-     * @return 0, -1 if the count is invalid, or -2 if the threads couldn't be started (the previous
-     *     setting stays)
+     * @param threads number of threads, 1 to 16
+     * @return 0 on success, -1 if the count is invalid, or -2 if the threads couldn't be started (the
+     *     previous setting stays)
      */
     public static native int setThreads(long handle, int threads);
 
     /**
-     * Sets the camera's lens from its calibration, in OpenCV's conventions. Tag sides are then fitted
-     * as straight lines through the lens, and corners mapped back to pixels; the image isn't
-     * remapped.
+     * Sets the camera lens model using OpenCV calibration conventions. Tag sides are fitted as
+     * straight lines through the lens and corners are mapped back to distorted pixel coordinates; the
+     * image is not remapped.
      *
      * @param handle a handle from {@link #create}
-     * @param model {@link #kLensNone} to clear it, {@link #kLensBrownConrady} or {@link
+     * @param model {@link #kLensNone} to clear the lens, {@link #kLensBrownConrady}, or {@link
      *     #kLensFisheye}
-     * @param intrinsics fx, fy, cx, cy, skew (the camera matrix's K[0][1], which only {@link
-     *     #kLensFisheye} uses); may be null with {@link #kLensNone}
-     * @param coefficients the distortion coefficients: 4, 5, 8, 12 or 14 of OpenCV's (tilt terms 0)
-     *     for {@link #kLensBrownConrady}, or cv::fisheye's 4 for {@link #kLensFisheye}; may be null
-     *     with {@link #kLensNone}
-     * @return 0, or -1 if the lens is invalid
+     * @param intrinsics fx, fy, cx, cy, and skew (K[0][1], used only by {@link #kLensFisheye}); may
+     *     be null with {@link #kLensNone}
+     * @param coefficients 4, 5, 8, 12, or 14 OpenCV distortion coefficients (tilt terms 0) for {@link
+     *     #kLensBrownConrady}, or 4 {@code cv::fisheye} coefficients for {@link #kLensFisheye}; may
+     *     be null with {@link #kLensNone}
+     * @return 0 on success, or -1 if the lens parameters are invalid
      */
     public static native int setLens(
             long handle, int model, double[] intrinsics, double[] coefficients);
 
     /**
-     * Detects tags in an 8-bit grayscale image. At most 1024 tags are returned; any more are dropped.
+     * Detects tags in an 8-bit grayscale image. At most 1024 tags are returned; any beyond that are
+     * dropped.
      *
      * @param handle a handle from {@link #create}
-     * @param dataAddr the address of the image's first pixel
-     * @param width the image's width, in pixels
-     * @param height the image's height, in pixels
+     * @param dataAddr address of the image's first pixel
+     * @param width image width in pixels
+     * @param height image height in pixels
      * @param stride bytes from one row to the next
-     * @param minTagPx the smallest black-square side, in pixels, NAPA is guaranteed to find (8 to
-     *     30000)
-     * @param maxHamming payload bits to correct (0 to 3), capped by the family
-     * @param minContrast grey levels between a tag's black and its white quiet zone (1 to 255)
+     * @param minTagPx smallest black-square side, in pixels, NAPA is guaranteed to find (8 to 30000).
+     *     Smaller tags can still be found. NAPA searches in steps, so nearby values can give the same
+     *     result.
+     * @param maxHamming payload bit errors to correct (0 to 3), capped by the family
+     * @param minContrast gray levels between a tag's black and its white quiet zone (1 to 255)
      * @param minBorderCells dark border cells required, out of 28 (0 to 28)
      * @param sharpeningX100 cell sharpening strength times 100 (0 to 100); upstream AprilTag uses 25
-     * @return {@link #kValuesPerDetection} values per tag, its corners as x, y pairs in OpenCV's
-     *     order with (0, 0) at the center of the top-left pixel; or null if the image or parameters
-     *     are invalid, or NAPA ran out of memory (a failed Java allocation throws OutOfMemoryError
-     *     instead)
+     * @return flat array of {@link #kValuesPerDetection} values per tag, with corners as x, y pairs
+     *     in OpenCV's order and (0, 0) at the center of the top-left pixel; null if the image or
+     *     parameters are invalid or NAPA runs out of memory (a failed Java allocation throws {@link
+     *     OutOfMemoryError})
      */
     public static native double[] detect(
             long handle,

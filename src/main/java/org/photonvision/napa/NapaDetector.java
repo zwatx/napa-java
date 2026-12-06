@@ -22,22 +22,28 @@ import java.util.List;
 
 /**
  * A NAPA detector for one tag family. Corners and homographies use upstream AprilTag's conventions,
- * so detections can be handed to anything that takes AprilTag results. Not thread-safe.
+ * so detections can be handed to anything that takes AprilTag results. Load the napa_jni library
+ * before creating one. Not thread-safe.
  */
 public class NapaDetector implements AutoCloseable {
     /**
      * A detected tag.
      *
-     * @param corners x, y pairs in upstream AprilTag's corner order, (0, 0) at the top-left pixel's
-     *     corner
-     * @param homography row-major, from tag coordinates (-1 to 1) to the image
+     * @param id tag ID
+     * @param hamming payload bit errors corrected
+     * @param decisionMargin detection confidence score; higher is stronger
+     * @param corners 8 values as x, y pairs in upstream AprilTag's corner order, (0, 0) at the
+     *     top-left pixel's corner
+     * @param homography 3x3 row-major matrix mapping tag coordinates (-1 to 1) to image pixels
      */
     public record Detection(
             int id, int hamming, float decisionMargin, double[] corners, double[] homography) {
+        /** {@return the tag center x coordinate in pixels} */
         public double centerX() {
             return homography[2];
         }
 
+        /** {@return the tag center y coordinate in pixels} */
         public double centerY() {
             return homography[5];
         }
@@ -69,8 +75,10 @@ public class NapaDetector implements AutoCloseable {
     private boolean m_lensSet;
 
     /**
-     * @param family such as "tag36h11" or "tag16h5"
-     * @throws IllegalArgumentException if NAPA doesn't support the family
+     * Creates a detector for one tag family.
+     *
+     * @param family tag family name, such as "tag36h11" or "tag16h5"
+     * @throws IllegalArgumentException if NAPA doesn't support the family or native creation fails
      */
     public NapaDetector(String family) {
         m_maxHamming = NapaJNI.recommendedHamming(family);
@@ -81,14 +89,16 @@ public class NapaDetector implements AutoCloseable {
         m_family = family;
     }
 
+    /** {@return the tag family name} */
     public String getFamily() {
         return m_family;
     }
 
     /**
-     * Sets how many threads detect uses, 1 to 16. If NAPA can't start them it keeps the old count,
-     * and won't try again until a different count is asked for.
+     * Sets how many threads {@link #detect} uses. If NAPA can't start them, it keeps the old count
+     * and won't retry until a different count is requested.
      *
+     * @param threads thread count, clamped to 1 to 16
      * @return false if the threads couldn't be started
      */
     public boolean setThreads(int threads) {
@@ -105,15 +115,17 @@ public class NapaDetector implements AutoCloseable {
     }
 
     /**
-     * Fits tag edges through an OpenCV (Brown-Conrady) lens for images of the calibrated size. Images
-     * of any other size are detected in plain pixels.
+     * Fits tag edges through an OpenCV Brown-Conrady lens model for images of the calibrated size.
+     * Images of any other size run without a lens.
      *
      * <p>The lens only straightens the edge fits. Corners still come back in the distorted image's
-     * pixels, so undistort them before estimating a pose.
+     * pixels, so undistort them before pose estimation.
      *
-     * @param cameraMatrix the 3x3 camera matrix, row-major
-     * @param distortion 4, 5, 8, 12 or 14 OpenCV distortion coefficients
-     * @return false if NAPA can't use this lens; the detector then works in pixels
+     * @param cameraMatrix 3x3 row-major camera matrix (9 elements)
+     * @param distortion 4, 5, 8, 12, or 14 OpenCV distortion coefficients
+     * @param width calibrated image width in pixels
+     * @param height calibrated image height in pixels
+     * @return false if NAPA can't use the lens; the detector then runs without one
      */
     public boolean setLens(double[] cameraMatrix, double[] distortion, int width, int height) {
         clearLens();
@@ -134,6 +146,7 @@ public class NapaDetector implements AutoCloseable {
         return true;
     }
 
+    /** Clears the lens so later detections run without one. */
     public void clearLens() {
         m_intrinsics = null;
         if (m_lensSet) {
@@ -160,9 +173,12 @@ public class NapaDetector implements AutoCloseable {
      * Detects tags in an 8-bit grayscale image.
      *
      * @param dataAddr address of the first pixel
+     * @param width image width in pixels
+     * @param height image height in pixels
      * @param stride bytes from one row to the next
-     * @param minTagPx smallest tag side to search for, in pixels, clamped to 8 to 30000. Smaller tags
-     *     can still be found. NAPA searches in steps, so nearby values can give the same result.
+     * @param minTagPx smallest tag side to search for, in pixels, clamped to 8 to 30000. It is not a
+     *     hard cutoff; smaller tags can still be found. NAPA searches in steps, so nearby values can
+     *     give the same result.
      * @return at most 1024 tags
      * @throws IllegalStateException if the image is invalid or NAPA runs out of memory
      */
@@ -204,10 +220,11 @@ public class NapaDetector implements AutoCloseable {
     }
 
     /**
-     * The homography taking upstream AprilTag's tag corners (-1, 1), (1, 1), (1, -1), (-1, -1) to
-     * these corners, row-major with its last entry 1.
+     * Computes the 3x3 row-major homography mapping upstream AprilTag's tag corners (-1, 1), (1, 1),
+     * (1, -1), and (-1, -1) to the given corners, scaled so its last entry is 1.
      *
-     * @return null if the corners don't form a quadrilateral
+     * @param corners 8 values as x, y pairs in upstream AprilTag's corner order
+     * @return 9-element row-major matrix, or null if the corners don't form a quadrilateral
      */
     public static double[] homography(double[] corners) {
         double x0 = corners[0], y0 = corners[1];
