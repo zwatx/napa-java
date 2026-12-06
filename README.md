@@ -3,12 +3,13 @@
 Java bindings for [NAPA](https://github.com/zwatx/NAPA)'s AprilTag detector, packaged for PhotonVision the way
 [mrcal-java](https://github.com/PhotonVision/mrcal-java) packages mrcal:
 
-- `org.photonvision:photon-napa-java`: `org.photonvision.napa.NapaJNI`, the bindings.
-- `org.photonvision:photon-napa-jni:<platform>`: the `napa_jni` library, one jar per platform (`linuxx86-64`,
+- `org.napa:photon-napa-java`: `org.photonvision.napa.NapaDetector`, a detector that reports tags the way upstream
+  AprilTag does, and `NapaJNI`, the raw bindings under it.
+- `org.napa:photon-napa-jni:<platform>`: the `napa_jni` library, one jar per platform (`linuxx86-64`,
   `linuxarm64`, `windowsx86-64`, `osxuniversal`).
 
 NAPA is a git submodule pinned to a release, and its own CMakeLists builds it into `napa_jni`. Load the library (for
-example with PhotonVision's `LoadJNI`) before calling `NapaJNI`.
+example with PhotonVision's `LoadJNI`) before using either.
 
 ## Building
 
@@ -35,7 +36,8 @@ To try a local build in PhotonVision, publish it with a version and point Photon
 ## Updating NAPA
 
 Check out the new release in the `NAPA` submodule, rebuild, and run the tests. `NapaJNI.java` and `napa_jni.cpp`
-follow `NAPA/src/napa_vision/_native/napa_core.h`; CMake generates the JNI header from `NapaJNI.java`.
+follow `NAPA/src/napa_vision/_native/napa_core.h`, and CMake generates the JNI header from `NapaJNI.java`.
+`NapaDetector` holds NAPA's default detection settings.
 
 ## License
 
