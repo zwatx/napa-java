@@ -108,6 +108,9 @@ public class NapaDetector implements AutoCloseable {
      * Fits tag edges through an OpenCV (Brown-Conrady) lens for images of the calibrated size. Images
      * of any other size are detected in plain pixels.
      *
+     * <p>The lens only straightens the edge fits. Corners still come back in the distorted image's
+     * pixels, so undistort them before estimating a pose.
+     *
      * @param cameraMatrix the 3x3 camera matrix, row-major
      * @param distortion 4, 5, 8, 12 or 14 OpenCV distortion coefficients
      * @return false if NAPA can't use this lens; the detector then works in pixels
@@ -158,7 +161,9 @@ public class NapaDetector implements AutoCloseable {
      *
      * @param dataAddr address of the first pixel
      * @param stride bytes from one row to the next
-     * @param minTagPx smallest tag side to search for, in pixels
+     * @param minTagPx smallest tag side to search for, in pixels, clamped to 8 to 30000. Smaller tags
+     *     can still be found. NAPA searches in steps, so nearby values can give the same result.
+     * @return at most 1024 tags
      * @throws IllegalStateException if the image is invalid or NAPA runs out of memory
      */
     public List<Detection> detect(long dataAddr, int width, int height, int stride, int minTagPx) {

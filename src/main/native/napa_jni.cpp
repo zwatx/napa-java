@@ -24,8 +24,7 @@
 #include "org_photonvision_napa_NapaJNI.h"
 
 namespace {
-// Tags beyond this many in one frame are dropped: far more than the 127 targets
-// PhotonVision reports, and than the 280 in its stress-test image.
+// Tags beyond this many in one frame are dropped.
 constexpr int kMaxDetections = 1024;
 // OpenCV's longest distortion model
 constexpr jsize kMaxDistortionCoefficients = 14;
