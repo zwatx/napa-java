@@ -109,7 +109,7 @@ public class NapaJNITest {
         return detect(handle, m_image.address(), kMinTagPx);
     }
 
-    // NAPA's defaults for the other parameters, as PhotonVision passes them
+    // NAPA's defaults for the other parameters, as NapaDetector passes them
     private static double[] detect(long handle, long dataAddr, int minTagPx) {
         return NapaJNI.detect(handle, dataAddr, kWidth, kHeight, kStride, minTagPx, 3, 20, 22, 25);
     }

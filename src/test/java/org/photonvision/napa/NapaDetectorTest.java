@@ -134,6 +134,25 @@ public class NapaDetectorTest {
     }
 
     @Test
+    void testCornersUseUpstreamConventions() {
+        // The drawn tag is the official artwork turned 180 degrees, so upstream's first corner
+        // (the artwork's bottom-left) is the image's top-right
+        double right = kLeft + 8 * kCell;
+        double bottom = kTop + 8 * kCell;
+        double[] expected = {right, kTop, kLeft, kTop, kLeft, bottom, right, bottom};
+        assertArrayEquals(expected, detect(kWidth).get(0).corners(), 0.25);
+    }
+
+    @Test
+    void testMinTagPxIsClamped() {
+        assertEquals(1, m_detector.detect(m_image.address(), kWidth, kHeight, kStride, 0).size());
+        assertTrue(
+                m_detector
+                        .detect(m_image.address(), kWidth, kHeight, kStride, Integer.MAX_VALUE)
+                        .isEmpty());
+    }
+
+    @Test
     void testBadLens() {
         double[] plain = detect(kWidth).get(0).corners();
         assertFalse(m_detector.setLens(kCameraMatrix, new double[3], kWidth, kHeight));
