@@ -1,7 +1,7 @@
 apply plugin: 'maven-publish'
 
 def classifier = wpilibTools.platformMapper.wpilibClassifier
-def artifactGroupId = 'org.photonvision'
+def artifactGroupId = 'org.napa'
 def baseArtifactId = "photon-napa"
 
 def license = file("$rootDir/LICENSE")
@@ -36,7 +36,7 @@ publishing {
         maven {
             url = 'https://maven.photonvision.org/' + (isDev ? 'snapshots' : 'releases')
             credentials {
-                username = 'ghactions'
+                username = 'napa-publisher'
                 password = System.getenv("ARTIFACTORY_API_KEY")
             }
         }
