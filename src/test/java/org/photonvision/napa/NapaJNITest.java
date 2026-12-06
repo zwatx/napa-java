@@ -35,24 +35,24 @@ import org.junit.jupiter.api.Test;
 
 public class NapaJNITest {
     // NAPA's tag36h11 codeword for ID 0: data cells row-major, a set bit for a white cell
-    private static final long kTag0 = 0x21a146babL;
+    static final long kTag0 = 0x21a146babL;
 
     // The tag is drawn kCell pixels per cell with its black square's top-left pixel at
     // (kLeft, kTop), in an image whose rows are padded past its width
-    private static final int kCell = 12;
-    private static final int kLeft = 40;
-    private static final int kTop = 32;
-    private static final int kWidth = 200;
-    private static final int kHeight = 160;
-    private static final int kStride = 208;
-    private static final int kMinTagPx = 16;
+    static final int kCell = 12;
+    static final int kLeft = 40;
+    static final int kTop = 32;
+    static final int kWidth = 200;
+    static final int kHeight = 160;
+    static final int kStride = 208;
+    static final int kMinTagPx = 16;
 
     private Arena m_arena;
     private MemorySegment m_image;
     private long m_handle;
 
     @BeforeAll
-    public static void loadLibrary() {
+    static void loadLibrary() {
         String dir =
                 Objects.requireNonNull(
                         System.getProperty("napa.libraryDir"),
@@ -63,7 +63,7 @@ public class NapaJNITest {
     @BeforeEach
     public void setup() {
         m_arena = Arena.ofConfined();
-        m_image = drawTag(0);
+        m_image = drawTag(m_arena, 0);
         m_handle = NapaJNI.create("tag36h11");
         assertNotEquals(0, m_handle);
     }
@@ -75,8 +75,8 @@ public class NapaJNITest {
     }
 
     // Draws the tag turned clockwise by quarterTurns quarter turns
-    private MemorySegment drawTag(int quarterTurns) {
-        MemorySegment image = m_arena.allocate((long) kStride * kHeight);
+    static MemorySegment drawTag(Arena arena, int quarterTurns) {
+        MemorySegment image = arena.allocate((long) kStride * kHeight);
         image.fill((byte) 0); // padding past each row's width stays black
         for (int y = 0; y < kHeight; y++) {
             for (int x = 0; x < kWidth; x++) {
@@ -138,7 +138,7 @@ public class NapaJNITest {
     @Test
     public void testFindsATagInEveryOrientation() {
         for (int quarterTurns = 0; quarterTurns < 4; quarterTurns++) {
-            m_image = drawTag(quarterTurns);
+            m_image = drawTag(m_arena, quarterTurns);
             assertTag0(detect(m_handle), quarterTurns);
         }
     }

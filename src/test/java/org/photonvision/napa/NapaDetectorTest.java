@@ -1,0 +1,163 @@
+/*
+ * Copyright (C) 2026 Zachary Wilson (FRC 2468).
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package org.photonvision.napa;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.photonvision.napa.NapaJNITest.kCell;
+import static org.photonvision.napa.NapaJNITest.kHeight;
+import static org.photonvision.napa.NapaJNITest.kLeft;
+import static org.photonvision.napa.NapaJNITest.kMinTagPx;
+import static org.photonvision.napa.NapaJNITest.kStride;
+import static org.photonvision.napa.NapaJNITest.kTop;
+import static org.photonvision.napa.NapaJNITest.kWidth;
+
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+public class NapaDetectorTest {
+    private static final double[][] kTagPoints = {{-1, 1}, {1, 1}, {1, -1}, {-1, -1}};
+
+    // A lens with enough barrel distortion to move the corners
+    private static final double[] kCameraMatrix = {
+        200, 0, kWidth / 2.0, 0, 200, kHeight / 2.0, 0, 0, 1
+    };
+    private static final double[] kDistortion = {-0.3, 0.1, 0, 0, 0};
+
+    private Arena m_arena;
+    private MemorySegment m_image;
+    private NapaDetector m_detector;
+
+    @BeforeAll
+    static void loadLibrary() {
+        NapaJNITest.loadLibrary();
+    }
+
+    @BeforeEach
+    void setup() {
+        m_arena = Arena.ofConfined();
+        m_image = NapaJNITest.drawTag(m_arena, 0);
+        m_detector = new NapaDetector("tag36h11");
+    }
+
+    @AfterEach
+    void teardown() {
+        m_detector.close();
+        m_arena.close();
+    }
+
+    private List<NapaDetector.Detection> detect(int width) {
+        return m_detector.detect(m_image.address(), width, kHeight, kStride, kMinTagPx);
+    }
+
+    private static void assertMapsTagPoints(double[] corners, double[] h) {
+        for (int k = 0; k < 4; k++) {
+            double u = kTagPoints[k][0];
+            double v = kTagPoints[k][1];
+            double w = h[6] * u + h[7] * v + h[8];
+            assertEquals(corners[2 * k], (h[0] * u + h[1] * v + h[2]) / w, 1e-9);
+            assertEquals(corners[2 * k + 1], (h[3] * u + h[4] * v + h[5]) / w, 1e-9);
+        }
+        assertEquals(1, h[8]);
+    }
+
+    @Test
+    void testFindsTheTag() {
+        var detections = detect(kWidth);
+        assertEquals(1, detections.size());
+        var tag = detections.get(0);
+        assertEquals(0, tag.id());
+        assertEquals(0, tag.hamming());
+        assertTrue(tag.decisionMargin() > 0);
+        assertMapsTagPoints(tag.corners(), tag.homography());
+        // The black square spans 8 cells, and pixel (x, y) covers x to x + 1
+        assertEquals(kLeft + 4 * kCell, tag.centerX(), 0.25);
+        assertEquals(kTop + 4 * kCell, tag.centerY(), 0.25);
+    }
+
+    @Test
+    void testHomography() {
+        double[] square = {100.5, 300.5, 300.5, 300.5, 300.5, 100.5, 100.5, 100.5};
+        double[] h = NapaDetector.homography(square);
+        assertMapsTagPoints(square, h);
+        assertEquals(200.5, h[2], 1e-9);
+        assertEquals(200.5, h[5], 1e-9);
+
+        double[] perspective = {12, 210, 260, 190, 230, 40, 30, 15};
+        assertMapsTagPoints(perspective, NapaDetector.homography(perspective));
+
+        assertNull(NapaDetector.homography(new double[] {5, 5, 5, 5, 5, 5, 5, 5}));
+    }
+
+    @Test
+    void testLensOnlyAtItsResolution() {
+        double[] plain = detect(kWidth).get(0).corners();
+        double[] narrowPlain = detect(kWidth - 8).get(0).corners();
+
+        assertTrue(m_detector.setLens(kCameraMatrix, kDistortion, kWidth, kHeight));
+        double[] throughLens = detect(kWidth).get(0).corners();
+        boolean moved = false;
+        for (int i = 0; i < 8; i++) {
+            moved |= Math.abs(throughLens[i] - plain[i]) > 0.1;
+        }
+        assertTrue(moved);
+
+        assertArrayEquals(narrowPlain, detect(kWidth - 8).get(0).corners());
+        assertArrayEquals(throughLens, detect(kWidth).get(0).corners());
+
+        m_detector.clearLens();
+        assertArrayEquals(plain, detect(kWidth).get(0).corners());
+    }
+
+    @Test
+    void testBadLens() {
+        double[] plain = detect(kWidth).get(0).corners();
+        assertFalse(m_detector.setLens(kCameraMatrix, new double[3], kWidth, kHeight));
+        assertFalse(m_detector.setLens(new double[4], kDistortion, kWidth, kHeight));
+        assertFalse(m_detector.setLens(null, null, kWidth, kHeight));
+        assertArrayEquals(plain, detect(kWidth).get(0).corners());
+    }
+
+    @Test
+    void testThreads() {
+        double[] serial = detect(kWidth).get(0).corners();
+        assertTrue(m_detector.setThreads(4));
+        assertArrayEquals(serial, detect(kWidth).get(0).corners());
+        assertTrue(m_detector.setThreads(100));
+        assertTrue(m_detector.setThreads(0));
+    }
+
+    @Test
+    void testErrors() {
+        assertThrows(IllegalArgumentException.class, () -> new NapaDetector("tag99h99"));
+        assertThrows(IllegalArgumentException.class, () -> new NapaDetector(null));
+        assertThrows(
+                IllegalStateException.class, () -> m_detector.detect(0, kWidth, kHeight, kStride, 16));
+        m_detector.close();
+        assertThrows(IllegalStateException.class, () -> detect(kWidth));
+    }
+}
