@@ -197,6 +197,7 @@ public class NapaJNITest {
     @Test
     public void testRecommendedHamming() {
         assertEquals(3, NapaJNI.recommendedHamming("tag36h11"));
+        assertEquals(2, NapaJNI.recommendedHamming("tag16h5"));
         assertEquals(-1, NapaJNI.recommendedHamming("tag99h99"));
         assertEquals(-1, NapaJNI.recommendedHamming(null));
     }

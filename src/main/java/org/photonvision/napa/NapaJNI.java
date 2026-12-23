@@ -49,8 +49,9 @@ public final class NapaJNI {
     public static native long create(String family);
 
     /**
-     * Returns the default number of payload bit errors NAPA corrects for a family, chosen so a chance
-     * match is no more likely than tag36h11 with 3 corrected bits.
+     * Returns the default number of payload bit errors NAPA corrects for a family. Families with
+     * close codes, such as tag16h5, correct bits past their safe limit only if those were the least
+     * certain readings.
      *
      * @param family tag family name, such as "tag36h11"
      * @return the bit count, or -1 if the family is unknown
