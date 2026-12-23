@@ -67,6 +67,7 @@ public class NapaDetector implements AutoCloseable {
 
     private int m_threads = 1;
     private int m_requestedThreads = 1;
+    private boolean m_fitTagEdges = false;
 
     private double[] m_intrinsics;
     private double[] m_distortion;
@@ -112,6 +113,21 @@ public class NapaDetector implements AutoCloseable {
             return true;
         }
         return false;
+    }
+
+    /**
+     * Sets whether {@link #detect} re-fits each tag's corners to all of its outer and interior edges.
+     * Off by default. It is experimental, only works for tag36h11, and takes longer the more tags are
+     * in view. Leave it off for a distorting lens that {@link #setLens} hasn't been given. Hamming
+     * distances and decision margins are read again at the new corners, so they can change.
+     *
+     * @param fit true to re-fit corners
+     * @return false if NAPA can't do it for this family; corners are then left as they are
+     */
+    public boolean setFitTagEdges(boolean fit) {
+        boolean supported = m_family.equals("tag36h11");
+        m_fitTagEdges = fit && supported;
+        return !fit || supported;
     }
 
     /**
@@ -194,7 +210,8 @@ public class NapaDetector implements AutoCloseable {
                         m_maxHamming,
                         kMinContrast,
                         kMinBorderCells,
-                        kSharpeningX100);
+                        kSharpeningX100,
+                        m_fitTagEdges);
         if (values == null) {
             throw new IllegalStateException("NAPA failed on a " + width + "x" + height + " image");
         }

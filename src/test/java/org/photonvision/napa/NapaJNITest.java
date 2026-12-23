@@ -74,6 +74,18 @@ public class NapaJNITest {
         m_arena.close();
     }
 
+    // Whether tag 0 is white at a cell, counted from its black square's top-left
+    static boolean isWhite(int cellX, int cellY) {
+        if (cellX < 0 || cellX > 7 || cellY < 0 || cellY > 7) {
+            return true; // around the tag
+        }
+        if (cellX == 0 || cellX == 7 || cellY == 0 || cellY == 7) {
+            return false; // the black border
+        }
+        int bit = 6 * (cellY - 1) + (cellX - 1);
+        return ((kTag0 >> (35 - bit)) & 1) != 0;
+    }
+
     // Draws the tag turned clockwise by quarterTurns quarter turns
     static MemorySegment drawTag(Arena arena, int quarterTurns) {
         MemorySegment image = arena.allocate((long) kStride * kHeight);
@@ -82,23 +94,13 @@ public class NapaJNITest {
             for (int x = 0; x < kWidth; x++) {
                 int cellX = Math.floorDiv(x - kLeft, kCell);
                 int cellY = Math.floorDiv(y - kTop, kCell);
-                boolean white;
-                if (cellX < 0 || cellX > 7 || cellY < 0 || cellY > 7) {
-                    white = true; // around the tag
-                } else if (cellX == 0 || cellX == 7 || cellY == 0 || cellY == 7) {
-                    white = false; // the black border
-                } else {
-                    // The tag's own cell at this image cell
-                    int tagX = cellX;
-                    int tagY = cellY;
-                    for (int turn = 0; turn < quarterTurns; turn++) {
-                        int x0 = tagX;
-                        tagX = tagY;
-                        tagY = 7 - x0;
-                    }
-                    int bit = 6 * (tagY - 1) + (tagX - 1);
-                    white = ((kTag0 >> (35 - bit)) & 1) != 0;
+                // The tag's own cell at this image cell
+                for (int turn = 0; turn < quarterTurns; turn++) {
+                    int x0 = cellX;
+                    cellX = cellY;
+                    cellY = 7 - x0;
                 }
+                boolean white = isWhite(cellX, cellY);
                 image.set(ValueLayout.JAVA_BYTE, (long) y * kStride + x, (byte) (white ? 255 : 0));
             }
         }
@@ -111,7 +113,8 @@ public class NapaJNITest {
 
     // NAPA's defaults for the other parameters, as NapaDetector passes them
     private static double[] detect(long handle, long dataAddr, int minTagPx) {
-        return NapaJNI.detect(handle, dataAddr, kWidth, kHeight, kStride, minTagPx, 3, 20, 22, 25);
+        return NapaJNI.detect(
+                handle, dataAddr, kWidth, kHeight, kStride, minTagPx, 3, 20, 22, 25, false);
     }
 
     // Asserts one tag 0 whose corners are the black square's, in OpenCV's order (the tag's own
@@ -176,10 +179,12 @@ public class NapaJNITest {
         MemorySegment blank = m_arena.allocate(640L * 480);
         blank.fill((byte) 128);
         assertEquals(
-                0, NapaJNI.detect(m_handle, blank.address(), 640, 480, 640, 32, 3, 20, 22, 25).length);
+                0,
+                NapaJNI.detect(m_handle, blank.address(), 640, 480, 640, 32, 3, 20, 22, 25, false).length);
         // Smaller than the smallest tag NAPA searches for; the arena zeroes it
         MemorySegment tiny = m_arena.allocate(8 * 8);
-        assertEquals(0, NapaJNI.detect(m_handle, tiny.address(), 8, 8, 8, 32, 3, 20, 22, 25).length);
+        assertEquals(
+                0, NapaJNI.detect(m_handle, tiny.address(), 8, 8, 8, 32, 3, 20, 22, 25, false).length);
     }
 
     @Test
@@ -187,6 +192,11 @@ public class NapaJNITest {
         assertNull(detect(m_handle, m_image.address(), 0));
         assertNull(detect(0, m_image.address(), kMinTagPx));
         assertNull(detect(m_handle, 0, kMinTagPx));
+        long other = NapaJNI.create("tag16h5");
+        assertNull(
+                NapaJNI.detect(
+                        other, m_image.address(), kWidth, kHeight, kStride, kMinTagPx, 2, 20, 22, 25, true));
+        NapaJNI.destroy(other);
         assertEquals(0, NapaJNI.create("tag99h99"));
         assertEquals(0, NapaJNI.create(null));
         assertEquals(-1, NapaJNI.setThreads(0, 2));
@@ -197,6 +207,7 @@ public class NapaJNITest {
     @Test
     public void testRecommendedHamming() {
         assertEquals(3, NapaJNI.recommendedHamming("tag36h11"));
+        assertEquals(2, NapaJNI.recommendedHamming("tag16h5"));
         assertEquals(-1, NapaJNI.recommendedHamming("tag99h99"));
         assertEquals(-1, NapaJNI.recommendedHamming(null));
     }
