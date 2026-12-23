@@ -33,6 +33,7 @@ import static org.photonvision.napa.NapaJNITest.kWidth;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -168,6 +169,71 @@ public class NapaDetectorTest {
         assertArrayEquals(serial, detect(kWidth).get(0).corners());
         assertTrue(m_detector.setThreads(100));
         assertTrue(m_detector.setThreads(0));
+    }
+
+    // Draws tag 0 turned by 0.2 radians and overexposed: clipped whites spread over the pixels its
+    // edges cross, so the black square looks smaller than it is. Returns its true corners in
+    // upstream AprilTag's order.
+    private double[] drawOverexposedTag() {
+        final int samples = 8; // per pixel, each way
+        double cos = Math.cos(0.2);
+        double sin = Math.sin(0.2);
+        double centerX = kWidth / 2.0 + 0.3;
+        double centerY = kHeight / 2.0 + 0.2;
+        for (int y = 0; y < kHeight; y++) {
+            for (int x = 0; x < kWidth; x++) {
+                int white = 0;
+                for (int i = 0; i < samples * samples; i++) {
+                    double dx = x + (i % samples + 0.5) / samples - centerX;
+                    double dy = y + (i / samples + 0.5) / samples - centerY;
+                    int cellX = (int) Math.floor((cos * dx + sin * dy) / kCell + 4);
+                    int cellY = (int) Math.floor((cos * dy - sin * dx) / kCell + 4);
+                    white += NapaJNITest.isWhite(cellX, cellY) ? 1 : 0;
+                }
+                int value = Math.min(255, 20 + 400 * white / (samples * samples));
+                m_image.set(ValueLayout.JAVA_BYTE, (long) y * kStride + x, (byte) value);
+            }
+        }
+
+        double half = 4 * kCell;
+        double[][] square = {{half, -half}, {-half, -half}, {-half, half}, {half, half}};
+        double[] corners = new double[8];
+        for (int k = 0; k < 4; k++) {
+            corners[2 * k] = centerX + cos * square[k][0] - sin * square[k][1];
+            corners[2 * k + 1] = centerY + sin * square[k][0] + cos * square[k][1];
+        }
+        return corners;
+    }
+
+    private static double worstError(double[] expected, double[] corners) {
+        double worst = 0;
+        for (int i = 0; i < 8; i += 2) {
+            double error = Math.hypot(corners[i] - expected[i], corners[i + 1] - expected[i + 1]);
+            worst = Math.max(worst, error);
+        }
+        return worst;
+    }
+
+    @Test
+    void testFitTagEdges() {
+        double[] expected = drawOverexposedTag();
+        double[] plain = detect(kWidth).get(0).corners();
+        assertTrue(worstError(expected, plain) > 0.05);
+
+        assertTrue(m_detector.setFitTagEdges(true));
+        assertTrue(worstError(expected, detect(kWidth).get(0).corners()) < 0.02);
+
+        assertTrue(m_detector.setFitTagEdges(false));
+        assertArrayEquals(plain, detect(kWidth).get(0).corners());
+    }
+
+    @Test
+    void testFitTagEdgesNeedsTag36h11() {
+        try (var detector = new NapaDetector("tag16h5")) {
+            assertFalse(detector.setFitTagEdges(true));
+            // NAPA rejects the whole call if asked to fit another family
+            detector.detect(m_image.address(), kWidth, kHeight, kStride, kMinTagPx);
+        }
     }
 
     @Test

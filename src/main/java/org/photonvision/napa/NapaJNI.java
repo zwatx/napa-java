@@ -111,6 +111,8 @@ public final class NapaJNI {
      * @param minContrast gray levels between a tag's black and its white quiet zone (1 to 255)
      * @param minBorderCells dark border cells required, out of 28 (0 to 28)
      * @param sharpeningX100 cell sharpening strength times 100 (0 to 100); upstream AprilTag uses 25
+     * @param fitTagEdges whether to re-fit each tag's corners to all of its outer and interior edges;
+     *     experimental, and invalid for every family but tag36h11
      * @return flat array of {@link #kValuesPerDetection} values per tag, with corners as x, y pairs
      *     in OpenCV's order and (0, 0) at the center of the top-left pixel; null if the image or
      *     parameters are invalid or NAPA runs out of memory (a failed Java allocation throws {@link
@@ -126,5 +128,6 @@ public final class NapaJNI {
             int maxHamming,
             int minContrast,
             int minBorderCells,
-            int sharpeningX100);
+            int sharpeningX100,
+            boolean fitTagEdges);
 }

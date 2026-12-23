@@ -134,13 +134,13 @@ Java_org_photonvision_napa_NapaJNI_setLens
 /*
  * Class:     org_photonvision_napa_NapaJNI
  * Method:    detect
- * Signature: (JJIIIIIIII)[D
+ * Signature: (JJIIIIIIIIZ)[D
  */
 JNIEXPORT jdoubleArray JNICALL
 Java_org_photonvision_napa_NapaJNI_detect
   (JNIEnv* env, jclass, jlong handle, jlong dataAddr, jint width, jint height,
    jint stride, jint minTagPx, jint maxHamming, jint minContrast,
-   jint minBorderCells, jint sharpeningX100)
+   jint minBorderCells, jint sharpeningX100, jboolean fitTagEdges)
 {
   auto* detector = reinterpret_cast<napa_detector*>(handle);
   if (!detector || dataAddr == 0) {
@@ -166,9 +166,15 @@ Java_org_photonvision_napa_NapaJNI_detect
       return nullptr;
     }
   }
+  const auto* image = reinterpret_cast<const uint8_t*>(dataAddr);
+  // napa_detect_options rejects every family but tag36h11, even without options
   const int count =
-      napa_detect(detector, reinterpret_cast<const uint8_t*>(dataAddr), width,
-                  height, stride, &params, detections.get(), kMaxDetections);
+      fitTagEdges
+          ? napa_detect_options(detector, image, width, height, stride, &params,
+                                detections.get(), kMaxDetections, 0, 0,
+                                NAPA_OPTION_FIT_TAG_EDGES)
+          : napa_detect(detector, image, width, height, stride, &params,
+                        detections.get(), kMaxDetections);
   if (count < 0) {
     return nullptr;
   }
